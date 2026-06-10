@@ -5,8 +5,6 @@ import PackageDescription
 // The first assessment capability of the visual optimization tier: scores an Image 0–1
 // ("restoration-pays" semantics) to drive pipeline decisions. A thin conformance layer over the
 // standalone siglip2-nriqa-mlx-swift core. Module/product is `MLXSigLIP2IQA`.
-//
-// NOTE: siglip2-nriqa-mlx-swift is a local-path dep for in-workspace dev until pushed + tagged.
 let package = Package(
     name: "mlx-siglip2-iqa-swift",
     platforms: [
@@ -17,7 +15,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../mlx-engine-swift"),
-        .package(path: "../siglip2-nriqa-mlx-swift"),
+        .package(url: "https://github.com/xocialize/siglip2-nriqa-mlx-swift.git", from: "0.1.0"),
     ],
     targets: [
         .target(
