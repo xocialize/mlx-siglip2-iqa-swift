@@ -36,4 +36,9 @@ let resp = try await engine.run(ImageQualityScoreRequest(image: someImage)) as! 
 if resp.score < 0.78 { /* restoration pays — run imageRestore */ }
 ```
 
+## Consuming it
+
+Public + version-tagged on github.com/xocialize. Add by tagged URL:
+`.package(url: "https://github.com/xocialize/mlx-siglip2-iqa-swift", from: "0.1.0")`, then import `MLXSigLIP2IQA` (the conformant `imageQualityScore` package). Builds standalone — its engine contract (`MLXToolKit`) and model-core dependencies are tagged-URL net deps, no local checkouts.
+
 Requirements: macOS 26+ (Apple Silicon, Metal GPU). Port code MIT.
