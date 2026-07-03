@@ -17,6 +17,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/xocialize/mlx-engine-swift", from: "0.8.0"),
         .package(url: "https://github.com/ml-explore/mlx-swift", from: "0.30.0"),
+        .package(url: "https://github.com/xocialize/mlx-profiling.git", from: "0.1.0"),
     ],
     targets: [
         .target(
@@ -34,6 +35,7 @@ let package = Package(
             name: "MLXSigLIP2IQA",
             dependencies: [
                 .product(name: "MLXToolKit", package: "mlx-engine-swift"),
+                .product(name: "MLXProfiling", package: "mlx-profiling"),
                 "SigLIP2NRIQA",
             ],
             // SigLIP2NRIQAScorer (MLX) isn't Sendable-audited; the engine serializes lifecycle on

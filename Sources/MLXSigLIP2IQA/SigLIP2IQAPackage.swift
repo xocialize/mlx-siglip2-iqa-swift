@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 import CoreVideo
 import ImageIO
+import MLXProfiling
 import MLXToolKit
 import SigLIP2NRIQA
 
@@ -87,7 +88,15 @@ public final class SigLIP2IQAPackage: ModelPackage {
         try Task.checkCancellation()
 
         let pixelBuffer = try Self.decodeToPixelBuffer(req.image)
-        let score = scorer.quality(pixelBuffer)
+        // Single-shot inference is profiled (MLX_PROFILE=1). `quality` batches the 224² crops into
+        // ONE forward and self-evals the pooled score, so the coarse region times it honestly.
+        // beginRun sits after load() has materialized the backbone — weight download never skews it.
+        let prof = MLXProfiler.shared
+        prof.beginRun("siglip2-iqa score \(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer))")
+        let score = prof.region("iqa", "forward") {
+            scorer.quality(pixelBuffer)                     // patch grid → backbone+head → mean, eval'd
+        }
+        prof.endRun(denominators: ["image": 1])
         return ImageQualityScoreResponse(score: score)
     }
 
