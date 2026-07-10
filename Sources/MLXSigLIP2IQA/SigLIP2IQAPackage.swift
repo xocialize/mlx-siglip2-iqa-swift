@@ -80,12 +80,15 @@ public final class SigLIP2IQAPackage: ModelPackage {
     }
 
     public func run(_ request: any CapabilityRequest) async throws -> any CapabilityResponse {
+        // CAN-1: the entry checkpoint is the FIRST act of run() — before notLoaded validation
+        // (engine ≥ 0.27.0). The run is one small batched forward (sub-second) — the CAN-3
+        // exemption in CancellationTests is the posture of record.
+        try Task.checkCancellation()
         guard let scorer else { throw PackageError.notLoaded }
         guard request.capability == .imageQualityScore,
               let req = request as? ImageQualityScoreRequest else {
             throw PackageError.unsupportedCapability(request.capability)
         }
-        try Task.checkCancellation()
 
         let pixelBuffer = try Self.decodeToPixelBuffer(req.image)
         // Single-shot inference is profiled (MLX_PROFILE=1). `quality` batches the 224² crops into

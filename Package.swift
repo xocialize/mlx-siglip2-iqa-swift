@@ -15,7 +15,8 @@ let package = Package(
         .library(name: "MLXSigLIP2IQA", targets: ["MLXSigLIP2IQA"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/xocialize/mlx-engine-swift", from: "0.8.0"),
+        // 0.27.0 = the CAN cancellation gate (MLXServeConformance CAN-1..3).
+        .package(url: "https://github.com/xocialize/mlx-engine-swift", from: "0.27.0"),
         .package(url: "https://github.com/ml-explore/mlx-swift", from: "0.30.0"),
         .package(url: "https://github.com/xocialize/mlx-profiling.git", from: "0.1.0"),
     ],
@@ -56,6 +57,7 @@ let package = Package(
                 "MLXSigLIP2IQA",
                 .product(name: "MLXToolKit", package: "mlx-engine-swift"),
                 .product(name: "MLXServeCore", package: "mlx-engine-swift"),
+                .product(name: "MLXServeConformance", package: "mlx-engine-swift"),  // CAN gate
             ]
         ),
     ]
