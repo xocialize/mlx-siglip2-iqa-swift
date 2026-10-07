@@ -18,6 +18,7 @@
 //
 
 import Testing
+import XCTest
 import Foundation
 import CryptoKit
 import MLX
@@ -157,177 +158,134 @@ struct SigLIP2BackboneLoaderTests {
     }
 }
 
+// MARK: - MLX-touching suites (XCTest)
+//
+// Everything below runs MLX ops, so it is XCTest, not swift-testing: swift-testing executes in the runner process,
+// whose `Bundle.main` is the runner, so Cmlx's metallib lookup misses and MLX aborts the whole process ("Failed to
+// load the default metallib") even under `--build-system swiftbuild`. XCTest hosts inside the .xctest bundle and
+// resolves it. The MLX-free loader suite above stays swift-testing.
+
 // MARK: - Vision Model
 
-@Suite("SigLIP2VisionModel")
-struct SigLIP2VisionModelTests {
+final class SigLIP2VisionModelTests: XCTestCase {
 
-    @Test("Forward on [1, 224, 224, 3] zeros returns lastHiddenState [1, 196, 768] + poolerOutput [1, 768]")
-    func forwardShapes() {
+    /// Forward on [1, 224, 224, 3] zeros returns lastHiddenState [1, 196, 768] + poolerOutput [1, 768].
+    func testForwardShapes() {
         withCPU {
             let model = SigLIP2VisionModel()
             let x = MLXArray.zeros([1, 224, 224, 3])
             let out = model(x)
-            #expect(out.lastHiddenState.shape == [1, 196, 768],
-                    "lastHiddenState shape = \(out.lastHiddenState.shape)")
-            #expect(out.poolerOutput.shape == [1, 768],
-                    "poolerOutput shape = \(out.poolerOutput.shape)")
+            XCTAssertEqual(out.lastHiddenState.shape, [1, 196, 768])
+            XCTAssertEqual(out.poolerOutput.shape, [1, 768])
         }
     }
 
-    @Test("Parameter count is in the expected band for SigLIP2-base (~85M)")
-    func parameterCount() {
+    /// Parameter count is in the expected band for SigLIP2-base (~85M).
+    func testParameterCount() {
         withCPU {
             let model = SigLIP2VisionModel()
             let total = totalParameterCount(model)
-            // Paper says ~85M for SigLIP2-base image encoder. Allow a
-            // wide band (60M–110M) because (a) we skip the MAP head and
-            // (b) the exact count depends on which auxiliary modules
-            // we instantiate.
-            #expect(total >= 60_000_000,
-                    "Param count \(total) below 60M lower bound")
-            #expect(total <= 110_000_000,
-                    "Param count \(total) above 110M upper bound")
+            // Paper says ~85M for SigLIP2-base image encoder. Allow a wide band (60M–110M) because (a) we skip the
+            // MAP head and (b) the exact count depends on which auxiliary modules we instantiate.
+            XCTAssertGreaterThanOrEqual(total, 60_000_000, "Param count \(total) below 60M lower bound")
+            XCTAssertLessThanOrEqual(total, 110_000_000, "Param count \(total) above 110M upper bound")
         }
     }
 
-    @Test("LayerNorm eps is 1e-6 (NOT 1e-5) per upstream Siglip2VisionConfig")
-    func layerNormEps() {
+    /// LayerNorm eps is 1e-6 (NOT 1e-5) per upstream Siglip2VisionConfig.
+    func testLayerNormEps() {
         withCPU {
             let model = SigLIP2VisionModel()
-            // The model exposes layerNormEps directly.
-            #expect(abs(model.layerNormEps - 1e-6) < 1e-12,
-                    "model.layerNormEps = \(model.layerNormEps), expected 1e-6")
-            // Spot-check that the post-LN module was constructed with the
-            // same eps (the constructor passes layerNormEps in).
-            // We can't inspect MLXNN.LayerNorm's eps directly through a
-            // public field, but reaching this assertion means the model
-            // built without trapping — and the constructor passes eps in.
-            #expect(model.hiddenSize == 768)
-            #expect(model.numHiddenLayers == 12)
-            #expect(model.numAttentionHeads == 12)
-            #expect(model.intermediateSize == 3072)
+            XCTAssertLessThan(abs(model.layerNormEps - 1e-6), 1e-12, "model.layerNormEps = \(model.layerNormEps)")
+            // MLXNN.LayerNorm's eps isn't publicly readable; reaching here means the model built with the eps the
+            // constructor passes in.
+            XCTAssertEqual(model.hiddenSize, 768)
+            XCTAssertEqual(model.numHiddenLayers, 12)
+            XCTAssertEqual(model.numAttentionHeads, 12)
+            XCTAssertEqual(model.intermediateSize, 3072)
         }
     }
 
-    @Test("Encoder stack length = numHiddenLayers (12 by default)")
-    func encoderStackLength() {
+    /// Encoder stack length = numHiddenLayers (12 by default).
+    func testEncoderStackLength() {
         withCPU {
-            let model = SigLIP2VisionModel()
-            #expect(model.encoder.layers.count == 12)
+            XCTAssertEqual(SigLIP2VisionModel().encoder.layers.count, 12)
         }
     }
-
-    // MARK: helpers
 
     private func totalParameterCount(_ module: Module) -> Int {
-        var total = 0
-        for (_, value) in module.parameters().flattened() {
-            total += value.size
-        }
-        return total
+        module.parameters().flattened().reduce(0) { $0 + $1.1.size }
     }
 }
 
 // MARK: - NR-IQA head
 
-@Suite("SigLIP2_IQA head")
-struct SigLIP2_IQAHeadTests {
+final class SigLIP2_IQAHeadTests: XCTestCase {
 
-    @Test("Forward on [1, 768] zeros returns [1, 1] in [0, 1]")
-    func forwardShapeAndBounds() {
+    /// Forward on [1, 768] zeros returns [1, 1] in [0, 1].
+    func testForwardShapeAndBounds() {
         withCPU {
-            let head = SigLIP2_IQA()
-            let x = MLXArray.zeros([1, 768])
-            let y = head(x)
+            let y = SigLIP2_IQA()(MLXArray.zeros([1, 768]))
             MLX.eval(y)
-            #expect(y.shape == [1, 1])
-
-            // Read the scalar and bound-check.
+            XCTAssertEqual(y.shape, [1, 1])
             let v: Float = y.asArray(Float.self)[0]
-            #expect(v >= 0.0, "Score \(v) < 0")
-            #expect(v <= 1.0, "Score \(v) > 1")
+            XCTAssert((0...1).contains(v), "Score \(v) outside [0, 1]")
         }
     }
 
-    @Test("Sigmoid output stays bounded under extreme inputs")
-    func sigmoidBounds() {
+    /// Sigmoid output stays bounded under extreme inputs (±10 saturates the final sigmoid).
+    func testSigmoidBounds() {
         withCPU {
             let head = SigLIP2_IQA()
-
-            // Large positive: each fc1 output ~ N(0, 1/sqrt(in)) scaled by
-            // 10, so the activations sit in the saturating region of the
-            // final sigmoid → close to 1.0 but not over.
-            let big = MLXArray.zeros([1, 768]) + 10.0
-            let yBig = head(big)
-            MLX.eval(yBig)
-            let vBig: Float = yBig.asArray(Float.self)[0]
-            #expect(vBig >= 0.0)
-            #expect(vBig <= 1.0)
-
-            let neg = MLXArray.zeros([1, 768]) - 10.0
-            let yNeg = head(neg)
-            MLX.eval(yNeg)
-            let vNeg: Float = yNeg.asArray(Float.self)[0]
-            #expect(vNeg >= 0.0)
-            #expect(vNeg <= 1.0)
-        }
-    }
-
-    @Test("Parameter count is ~197K for the default 768 → 256 → 1 config")
-    func parameterCount() {
-        withCPU {
-            let head = SigLIP2_IQA()
-            var total = 0
-            for (_, value) in head.parameters().flattened() {
-                total += value.size
+            for x in [MLXArray.zeros([1, 768]) + 10.0, MLXArray.zeros([1, 768]) - 10.0] {
+                let y = head(x)
+                MLX.eval(y)
+                let v: Float = y.asArray(Float.self)[0]
+                XCTAssert((0...1).contains(v), "Score \(v) outside [0, 1]")
             }
-            // fc1: 768*256 + 256 = 196,864
-            // fc2: 256*1  + 1   = 257
-            // total = 197,121
-            #expect(total == 768 * 256 + 256 + 256 * 1 + 1,
-                    "Default IQA head param count = \(total), expected \(768 * 256 + 256 + 256 + 1)")
         }
     }
 
-    @Test("Batched forward on [4, 768] returns [4, 1]")
-    func batchedForward() {
+    /// Parameter count is ~197K for the default 768 → 256 → 1 config.
+    func testParameterCount() {
         withCPU {
-            let head = SigLIP2_IQA()
-            let x = MLXArray.zeros([4, 768])
-            let y = head(x)
+            let total = SigLIP2_IQA().parameters().flattened().reduce(0) { $0 + $1.1.size }
+            // fc1: 768*256 + 256 = 196,864; fc2: 256*1 + 1 = 257; total = 197,121
+            XCTAssertEqual(total, 768 * 256 + 256 + 256 * 1 + 1)
+        }
+    }
+
+    /// Batched forward on [4, 768] returns [4, 1].
+    func testBatchedForward() {
+        withCPU {
+            let y = SigLIP2_IQA()(MLXArray.zeros([4, 768]))
             MLX.eval(y)
-            #expect(y.shape == [4, 1])
+            XCTAssertEqual(y.shape, [4, 1])
         }
     }
 }
 
 // MARK: - Numerical parity (real weights)
 
-/// Validates `loadWeights` against the REAL mlx-community 8-bit checkpoint:
-/// the Swift backbone's mean-pooled embedding must track a PyTorch FP reference
-/// for an identical input. Gated on the locally-cached 400 MB weights +
-/// `parity.safetensors` (generated by the Python ref script), so CI without the
-/// cache skips it. This is the test #27 deferred — the one that catches the
-/// quant-dequant / key-mapping / transpose bugs the shape-only tests missed.
-@Suite("SigLIP2 numerical parity")
-struct SigLIP2ParityTests {
+/// Validates `loadWeights` against the REAL mlx-community 8-bit checkpoint: the Swift backbone's mean-pooled
+/// embedding must track a PyTorch FP reference for an identical input. Gated on the locally-cached 400 MB weights +
+/// `parity.safetensors` (generated by the Python ref script), so CI without the cache skips it. This is the test #27
+/// deferred — the one that catches the quant-dequant / key-mapping / transpose bugs the shape-only tests missed.
+final class SigLIP2ParityTests: XCTestCase {
 
-    @Test("Swift 8-bit-dequant backbone embedding ≈ PyTorch FP reference (cosine ≥ 0.95)")
-    func backboneParity() throws {
+    /// Swift 8-bit-dequant backbone embedding ≈ PyTorch FP reference (cosine ≥ 0.95).
+    func testBackboneParity() throws {
+        let cache = SigLIP2BackboneLoader.defaultCacheRoot
+        let weightsURL = cache.appending(path: "model.safetensors")
+        let parityURL = cache.appending(path: "parity.safetensors")
+        guard FileManager.default.fileExists(atPath: weightsURL.path),
+              FileManager.default.fileExists(atPath: parityURL.path) else {
+            throw XCTSkip("cached weights/parity fixture absent (run the Python ref script locally)")
+        }
         try withCPU {
-            let cache = SigLIP2BackboneLoader.defaultCacheRoot
-            let weightsURL = cache.appending(path: "model.safetensors")
-            let parityURL = cache.appending(path: "parity.safetensors")
-            guard FileManager.default.fileExists(atPath: weightsURL.path),
-                  FileManager.default.fileExists(atPath: parityURL.path) else {
-                print("[parity] cached weights/parity fixture absent → skipping (run the Python ref script locally)")
-                return
-            }
-
             let fixture = try MLX.loadArrays(url: parityURL)
             guard let input = fixture["input_nhwc"], let ref = fixture["ref_embedding"] else {
-                Issue.record("parity.safetensors missing input_nhwc / ref_embedding"); return
+                XCTFail("parity.safetensors missing input_nhwc / ref_embedding"); return
             }
 
             let model = SigLIP2VisionModel()
@@ -343,28 +301,22 @@ struct SigLIP2ParityTests {
             let maxAbsV: Float = maxAbs.item(Float.self)
             print(String(format: "[parity] cosine=%.4f  maxAbsDiff=%.4f", cosV, maxAbsV))
 
-            #expect(cosV >= 0.95,
-                    "Backbone embedding cosine \(cosV) < 0.95 vs PyTorch FP — loadWeights still wrong")
+            XCTAssertGreaterThanOrEqual(cosV, 0.95, "Backbone embedding cosine \(cosV) < 0.95 vs PyTorch FP — loadWeights still wrong")
         }
     }
 }
 
 // MARK: - QualityScorer end-to-end
 
-@Suite("SigLIP2QualityScorer")
-struct SigLIP2QualityScorerTests {
+final class SigLIP2QualityScorerTests: XCTestCase {
 
-    @Test("score(pixelValues) on [1, 224, 224, 3] returns [1, 1] in [0, 1]")
-    func endToEnd() {
+    /// score(pixelValues) on [1, 224, 224, 3] returns [1, 1] in [0, 1].
+    func testEndToEnd() {
         withCPU {
-            let scorer = SigLIP2QualityScorer()
-            let x = MLXArray.zeros([1, 224, 224, 3])
-            let s = scorer.score(x)
-            #expect(s.shape == [1, 1])
-
+            let s = SigLIP2QualityScorer().score(MLXArray.zeros([1, 224, 224, 3]))
+            XCTAssertEqual(s.shape, [1, 1])
             let v: Float = s.asArray(Float.self)[0]
-            #expect(v >= 0.0, "Score \(v) < 0")
-            #expect(v <= 1.0, "Score \(v) > 1")
+            XCTAssert((0...1).contains(v), "Score \(v) outside [0, 1]")
         }
     }
 }

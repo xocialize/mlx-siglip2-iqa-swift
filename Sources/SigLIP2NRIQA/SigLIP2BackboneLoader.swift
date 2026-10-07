@@ -109,7 +109,8 @@ public actor SigLIP2BackboneLoader {
     ///
     /// Tokenizer is intentionally excluded — image-only NR-IQA doesn't tokenize
     /// text. Adding it here is harmless if a future task wants the text encoder.
-    private static let pinnedRevision: String = "5249fc157310584fe99dae6964707278eb6df50f"
+    /// Public so the engine wrapper declares the same revision as its `WeightSource`.
+    public static let pinnedRevision: String = "5249fc157310584fe99dae6964707278eb6df50f"
 
     /// The manifest of files to download. Order matters — first file's progress
     /// fires before the second's.

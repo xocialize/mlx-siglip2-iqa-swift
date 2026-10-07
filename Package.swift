@@ -13,10 +13,12 @@ let package = Package(
     products: [
         .library(name: "SigLIP2NRIQA", targets: ["SigLIP2NRIQA"]),
         .library(name: "MLXSigLIP2IQA", targets: ["MLXSigLIP2IQA"]),
+        .executable(name: "siglip2-iqa-smoke", targets: ["SigLIP2IQASmoke"]),   // engine lane (MAT live check)
     ],
     dependencies: [
-        // 0.27.0 = the CAN cancellation gate (MLXServeConformance CAN-1..3).
-        .package(url: "https://github.com/xocialize/mlx-engine-swift", from: "0.27.0"),
+        // 0.63.0: contract 1.24 engine-executed WeightSourcing materialization into the flat store layout
+        // (MAT-1..5), plus the CAN cancellation gate (CAN-1..3, ≥ 0.27.0). ForgeCore resolves 0.63.0.
+        .package(url: "https://github.com/xocialize/mlx-engine-swift", from: "0.63.0"),
         .package(url: "https://github.com/ml-explore/mlx-swift", from: "0.30.0"),
         .package(url: "https://github.com/xocialize/mlx-profiling.git", from: "0.1.0"),
     ],
@@ -57,8 +59,19 @@ let package = Package(
                 "MLXSigLIP2IQA",
                 .product(name: "MLXToolKit", package: "mlx-engine-swift"),
                 .product(name: "MLXServeCore", package: "mlx-engine-swift"),
-                .product(name: "MLXServeConformance", package: "mlx-engine-swift"),  // CAN gate
+                .product(name: "MLXServeConformance", package: "mlx-engine-swift"),  // CAN + MAT gates
             ]
+        ),
+        // The engine lane: register → prepare (phases observed) → run through the real MLXServeEngine.
+        .executableTarget(
+            name: "SigLIP2IQASmoke",
+            dependencies: [
+                "MLXSigLIP2IQA",
+                .product(name: "MLXToolKit", package: "mlx-engine-swift"),
+                .product(name: "MLXServeCore", package: "mlx-engine-swift"),
+            ],
+            path: "Sources/Smoke",
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]
 )

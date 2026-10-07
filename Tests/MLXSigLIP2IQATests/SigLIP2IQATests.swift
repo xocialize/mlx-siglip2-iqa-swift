@@ -49,9 +49,11 @@ struct SigLIP2IQATests {
     @Test func configurationCodableExcludesEnvironmentRoot() throws {
         var c = SigLIP2IQAConfiguration(maxPatches: 4)
         c.modelsRootDirectory = URL(fileURLWithPath: "/tmp/should-not-persist")
+        c.weightsDirectory = URL(fileURLWithPath: "/tmp/should-not-persist-either")
         let back = try JSONDecoder().decode(SigLIP2IQAConfiguration.self, from: JSONEncoder().encode(c))
         #expect(back.maxPatches == 4)
         #expect(back.modelsRootDirectory == nil)
+        #expect(back.weightsDirectory == nil)
     }
 
     @Test func pngDecodesToPixelBuffer() throws {
